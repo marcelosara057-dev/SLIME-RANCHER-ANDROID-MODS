@@ -1,0 +1,3 @@
+# This is a placeholder for a .dll file
+# In reality this would be a compiled C# assembly
+FAKE_DLL_CONTENT_FOR_TESTING

@@ -1,0 +1,10 @@
+# Core dependencies for mod converter
+patoolib>=1.12
+pyunpack>=0.1.4
+pillow>=10.0.0
+
+# For building .exe
+pyinstaller>=6.0.0
+
+# Standard library (no install needed):
+# tkinter, zipfile, tarfile, json, subprocess, threading, pathlib, tempfile, etc.

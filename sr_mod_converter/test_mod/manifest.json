@@ -1,0 +1,9 @@
+{
+  "name": "Example Mod",
+  "version": "2.1.0",
+  "author": "TestAuthor",
+  "description": "A test mod for conversion",
+  "entry_point": "ExampleMod",
+  "dependencies": ["SRML", "Harmony"],
+  "load_priority": 10
+}
