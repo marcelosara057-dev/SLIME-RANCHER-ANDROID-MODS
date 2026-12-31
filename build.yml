@@ -1,0 +1,81 @@
+name: Build SlimeRancherModToolkit .exe
+
+on:
+  workflow_dispatch:  # Manual trigger from GitHub UI
+  push:
+    branches: [main]
+    paths:
+      - 'sr_mod_converter/**'
+
+permissions:
+  contents: write  # Needed to upload artifacts
+
+jobs:
+  build-windows:
+    name: Build Windows .exe
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 🐍 Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: "x64"
+
+      - name: 📦 Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller pillow patoolib pyunpack
+
+      - name: 🔧 Build executable
+        working-directory: sr_mod_converter
+        run: |
+          python -m PyInstaller ^
+            --name=SlimeRancherModToolkit ^
+            --onefile ^
+            --windowed ^
+            --clean ^
+            --noconfirm ^
+            --add-data="README.md;." ^
+            --hidden-import=tkinter ^
+            --hidden-import=tkinter.ttk ^
+            --hidden-import=tkinter.filedialog ^
+            --hidden-import=tkinter.messagebox ^
+            --hidden-import=tkinter.scrolledtext ^
+            --hidden-import=patoolib ^
+            --hidden-import=pyunpack ^
+            app_main.py
+
+      - name: ✅ Verify build
+        working-directory: sr_mod_converter
+        run: |
+          ls -la dist/
+          dist/SlimeRancherModToolkit.exe --help 2>&1 | head -5 || true
+
+      - name: 📤 Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SlimeRancherModToolkit-Windows
+          path: sr_mod_converter/dist/SlimeRancherModToolkit.exe
+          retention-days: 30
+
+      - name: 📋 Create release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v1
+        with:
+          files: sr_mod_converter/dist/SlimeRancherModToolkit.exe
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Optional: Also build for reference (not needed for Windows .exe)
+  # build-info:
+  #   name: Build Info
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - run: echo "Build completed at $(date)"
