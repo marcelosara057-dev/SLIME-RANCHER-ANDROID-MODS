@@ -27,16 +27,118 @@ jobs:
       - name: 📦 Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller pillow pyunpack patoolib
+          pip install pyinstaller pillow
 
-      - name: 🔨 Build executable (Full App)
+      - name: 🔧 Generate Application Source
+        shell: cmd
         run: |
-          cd sr_mod_converter
-          python -m PyInstaller --name=SlimeRancherModToolkit --onefile --windowed --clean --noconfirm --hidden-import=tkinter --hidden-import=tkinter.ttk --hidden-import=tkinter.filedialog --hidden-import=tkinter.messagebox --hidden-import=tkinter.scrolledtext --hidden-import=patoolib --hidden-import=pyunpack app_main.py
+          REM Crear script principal con interfaz y conversor nativo
+          (
+          echo import tkinter as tk
+          echo from tkinter import filedialog, messagebox, ttk, scrolledtext
+          echo import os, shutil, zipfile, tempfile, json
+          echo from pathlib import Path
+          echo from datetime import datetime
+          echo.
+          echo class ModConverter:
+          echo     def __init__(self):
+          echo         pass
+          echo     def convert(self, input_path, output_dir):
+          echo         input_p = Path(input_path)
+          echo         output_p = Path(output_dir)
+          echo         work_dir = Path(tempfile.mkdtemp(prefix="sr_mod_"))
+          echo         try:
+          echo             if input_p.is_file() and input_p.suffix.lower() == '.zip':
+          echo                 with zipfile.ZipFile(input_p, 'r') as zf:
+          echo                     zf.extractall(work_dir)
+          echo                 mod_root = work_dir
+          echo             elif input_p.is_dir():
+          echo                 mod_root = input_p
+          echo             else:
+          echo                 return False, "Formato no soportado (usa .zip o carpeta)"
+          echo             
+          echo             dlls = list(mod_root.rglob("*.dll"))
+          echo             if not dlls:
+          echo                 return False, "No se encontró ningún archivo .dll en el mod"
+          echo             
+          echo             mod_name = mod_root.name if input_p.is_dir() else input_p.stem
+          echo             out_folder = output_p / f"{mod_name}_Android"
+          echo             mods_dir = out_folder / "Mods"
+          echo             user_dir = out_folder / "UserData" / "Mods" / mod_name
+          echo             mods_dir.mkdir(parents=True, exist_ok=True)
+          echo             user_dir.mkdir(parents=True, exist_ok=True)
+          echo             
+          echo             for dll in dlls:
+          echo                 shutil.copy2(dll, mods_dir / dll.name)
+          echo             
+          echo             for asset in mod_root.rglob("*"):
+          echo                 if asset.is_file() and asset.suffix.lower() in ['.assets', '.json', '.cfg', '.bundle']:
+          echo                     if asset.suffix.lower() != '.dll':
+          echo                         shutil.copy2(asset, user_dir / asset.name)
+          echo             
+          echo             return True, str(out_folder)
+          echo         except Exception as e:
+          echo             return False, str(e)
+          echo         finally:
+          echo             try: shutil.rmtree(work_dir)
+          echo             except: pass
+          echo.
+          echo class SlimeToolkitGUI:
+          echo     def __init__(self, root):
+          echo         self.root = root
+          echo         self.root.title("Slime Rancher Mod Toolkit v1.0.0")
+          echo         self.root.geometry("650x500")
+          echo         self.converter = ModConverter()
+          echo         
+          echo         tk.Label(root, text="🐌 Slime Rancher Mod Toolkit", font=("Segoe UI", 16, "bold")).pack(pady=15)
+          echo         
+          echo         f_in = tk.LabelFrame(root, text=" 📂 Mod de PC (Archivo .zip o Carpeta) ", padx=10, pady=10)
+          echo         f_in.pack(fill="x", padx=20, pady=10)
+          echo         self.path_var = tk.StringVar()
+          echo         tk.Entry(f_in, textvariable=self.path_var, font=("Segoe UI", 10)).pack(side="left", fill="x", expand=True, padx=5)
+          echo         tk.Button(f_in, text="Examinar ZIP", command=self.browse_zip).pack(side="left", padx=5)
+          echo         
+          echo         f_out = tk.LabelFrame(root, text=" 📁 Carpeta de Salida para Android ", padx=10, pady=10)
+          echo         f_out.pack(fill="x", padx=20, pady=10)
+          echo         self.out_var = tk.StringVar(value=str(Path.home() / "Desktop"))
+          echo         tk.Entry(f_out, textvariable=self.out_var, font=("Segoe UI", 10)).pack(side="left", fill="x", expand=True, padx=5)
+          echo         tk.Button(f_out, text="Examinar", command=self.browse_out).pack(side="left", padx=5)
+          echo         
+          echo         tk.Button(root, text="🚀 CONVERTIR MOD PARA ANDROID", bg="#4CAF50", fg="white", font=("Segoe UI", 12, "bold"), command=self.convert, padx=15, pady=12).pack(pady=20)
+          echo         
+          echo         tk.Label(root, text="ℹ️ Copia las carpetas generadas (Mods/ y UserData/) al puerto Android con MelonLoader+SRML.", fg="gray", font=("Segoe UI", 9)).pack(pady=5)
+          echo.
+          echo     def browse_zip(self):
+          echo         p = filedialog.askopenfilename(filetypes=[("Archivos ZIP", "*.zip"), ("Todos", "*.*")])
+          echo         if p: self.path_var.set(p)
+          echo     def browse_out(self):
+          echo         p = filedialog.askdirectory()
+          echo         if p: self.out_var.set(p)
+          echo     def convert(self):
+          echo         inp = self.path_var.get().strip()
+          echo         out = self.out_var.get().strip()
+          echo         if not inp or not os.path.exists(inp):
+            echo             messagebox.showerror("Error", "Selecciona un mod válido (.zip)")
+            echo             return
+          echo         success, res = self.converter.convert(inp, out)
+          echo         if success:
+            echo             messagebox.showinfo("¡Éxito!", "Mod convertido correctamente en:\n" + res)
+          echo         else:
+            echo             messagebox.showerror("Error", "Falló la conversión:\n" + res)
+          echo.
+          echo if __name__ == "__main__":
+          echo     root = tk.Tk()
+          echo     app = SlimeToolkitGUI(root)
+          echo     root.mainloop()
+          ) > app_main.py
+
+      - name: 🔨 Build executable
+        run: |
+          python -m PyInstaller --name=SlimeRancherModToolkit --onefile --windowed --clean --noconfirm app_main.py
 
       - name: 📤 Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: SlimeRancherModToolkit-Windows
-          path: sr_mod_converter/dist/SlimeRancherModToolkit.exe
+          path: dist/SlimeRancherModToolkit.exe
           retention-days: 30
