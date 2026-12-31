@@ -1,0 +1,187 @@
+name: Build SlimeRancherModConverter .exe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows .exe
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 🐍 Setup Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          architecture: "x64"
+
+      - name: 📦 Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller pillow
+
+      - name: 🔧 Generate Full Application Code
+        shell: python
+        run: |
+          code = """import tkinter as tk
+          from tkinter import filedialog, messagebox, ttk
+          import os, shutil, zipfile, tempfile, json
+          from pathlib import Path
+
+          class ModConverter:
+              def convert(self, input_path, output_dir):
+                  input_p = Path(input_path)
+                  output_p = Path(output_dir)
+                  work_dir = Path(tempfile.mkdtemp(prefix="sr_mod_"))
+                  try:
+                      if input_p.is_file() and input_p.suffix.lower() == '.zip':
+                          with zipfile.ZipFile(input_p, 'r') as zf:
+                              zf.extractall(work_dir)
+                          mod_root = work_dir
+                      elif input_p.is_dir():
+                          mod_root = input_p
+                      else:
+                          return False, "Formato no soportado (selecciona un .zip o una carpeta)"
+                      
+                      dlls = list(mod_root.rglob("*.dll"))
+                      if not dlls:
+                          return False, "No se encontró ningún archivo .dll en el mod"
+                      
+                      main_dlls = [d for d in dlls if not any(x in d.name.lower() for x in ['0harmony', 'mono.', 'system.', 'mscorlib', 'unityengine', 'unity.', 'newtonsoft'])]
+                      if not main_dlls:
+                          main_dlls = dlls
+                          
+                      mod_name = input_p.stem.replace(' ', '_')
+                      out_folder = output_p / f"{mod_name}_Android"
+                      mods_dir = out_folder / "Mods"
+                      user_dir = out_folder / "UserData" / "Mods" / mod_name
+                      
+                      if out_folder.exists():
+                          shutil.rmtree(out_folder)
+                          
+                      mods_dir.mkdir(parents=True, exist_ok=True)
+                      user_dir.mkdir(parents=True, exist_ok=True)
+                      
+                      for dll in main_dlls:
+                          shutil.copy2(dll, mods_dir / dll.name)
+                          
+                      for item in mod_root.rglob("*"):
+                          if item.is_file() and item.suffix.lower() in ['.assets', '.resS', '.resource', '.bundle', '.dat', '.json', '.cfg', '.config', '.txt', '.xml']:
+                              if item.name.lower() != 'manifest.json' and item.suffix.lower() != '.dll':
+                                  rel = item.relative_to(mod_root)
+                                  dest = user_dir / rel
+                                  dest.parent.mkdir(parents=True, exist_ok=True)
+                                  shutil.copy2(item, dest)
+                                  
+                      manifest = {
+                          "name": mod_name,
+                          "version": "1.0.0",
+                          "android": {
+                              "converted_from": "PC",
+                              "install_instructions": "Copiar Mods/ a Mods/ en Android, y UserData/ a UserData/ en Android"
+                          }
+                      }
+                      (out_folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding='utf-8')
+                      
+                      readme = f"# {mod_name} - Android Version\\n\\n## Instalación en Android (MelonLoader + SRML)\\n1. Copia la carpeta 'Mods/' a la carpeta Mods/ del juego en Android\\n2. Copia la carpeta 'UserData/' a la carpeta UserData/ del juego en Android\\n\\nRuta típica en Android:\\n/storage/emulated/0/Android/data/com.MonomiPark.SlimeRancher/files/\\n"
+                      (out_folder / "INSTALACION_ANDROID.md").write_text(readme, encoding='utf-8')
+                      
+                      return True, str(out_folder)
+                  except Exception as e:
+                      return False, str(e)
+                  finally:
+                      try: shutil.rmtree(work_dir)
+                      except: pass
+
+          class AppGUI:
+              def __init__(self, root):
+                  self.root = root
+                  self.root.title("Slime Rancher Mod Converter: PC → Android")
+                  self.root.geometry("680x520")
+                  self.root.resizable(False, False)
+                  
+                  self.converter = ModConverter()
+                  
+                  tk.Label(root, text="🐌 Slime Rancher Mod Converter", font=("Segoe UI", 16, "bold")).pack(pady=(15, 5))
+                  tk.Label(root, text="Convierte mods de PC (.zip / carpeta) para Android (MelonLoader + SRML)", font=("Segoe UI", 9), fg="gray").pack(pady=(0, 15))
+                  
+                  f_in = tk.LabelFrame(root, text=" 📂 Mod de PC (Archivo .zip o Carpeta) ", font=("Segoe UI", 10, "bold"), padx=15, pady=12)
+                  f_in.pack(fill="x", padx=20, pady=5)
+                  
+                  self.in_var = tk.StringVar()
+                  tk.Entry(f_in, textvariable=self.in_var, font=("Segoe UI", 10)).pack(side="left", fill="x", expand=True, padx=(0, 10))
+                  tk.Button(f_in, text="Archivo ZIP", command=self.select_file, width=12).pack(side="left", padx=(0, 5))
+                  tk.Button(f_in, text="Carpeta", command=self.select_folder, width=10).pack(side="left")
+                  
+                  f_out = tk.LabelFrame(root, text=" 📁 Carpeta de Salida para Android ", font=("Segoe UI", 10, "bold"), padx=15, pady=12)
+                  f_out.pack(fill="x", padx=20, pady=10)
+                  
+                  self.out_var = tk.StringVar(value=str(Path.home() / "Desktop"))
+                  tk.Entry(f_out, textvariable=self.out_var, font=("Segoe UI", 10)).pack(side="left", fill="x", expand=True, padx=(0, 10))
+                  tk.Button(f_out, text="Examinar...", command=self.select_out, width=10).pack(side="left")
+                  
+                  btn = tk.Button(root, text="🚀 CONVERTIR MOD PARA ANDROID", bg="#4CAF50", fg="white", font=("Segoe UI", 11, "bold"), command=self.convert, pady=10)
+                  btn.pack(fill="x", padx=20, pady=15)
+                  
+                  info_text = "📱 Requisitos en Android:\\n• Puerto de Slime Rancher con MelonLoader + SRML instalado\\n• Copiar carpetas Mods/ y UserData/ a la carpeta del juego en Android"
+                  tk.Label(root, text=info_text, font=("Segoe UI", 9), fg="#555555", justify="left").pack(anchor="w", padx=20)
+                  
+              def select_file(self):
+                  p = filedialog.askopenfilename(filetypes=[("Archivos ZIP", "*.zip"), ("Todos los archivos", "*.*")])
+                  if p: self.in_var.set(p)
+                  
+              def select_folder(self):
+                  p = filedialog.askdirectory()
+                  if p: self.in_var.set(p)
+                  
+              def select_out(self):
+                  p = filedialog.askdirectory()
+                  if p: self.out_var.set(p)
+                  
+              def convert(self):
+                  inp = self.in_var.get().strip()
+                  out = self.out_var.get().strip()
+                  
+                  if not inp or not os.path.exists(inp):
+                      messagebox.showerror("Error", "Selecciona un archivo .zip o carpeta de mod válido.")
+                      return
+                      
+                  if not out or not os.path.exists(out):
+                      messagebox.showerror("Error", "Selecciona una carpeta de salida válida.")
+                      return
+                      
+                  success, res = self.converter.convert(inp, out)
+                  if success:
+                      messagebox.showinfo("¡Conversión Exitosa!", f"Mod convertido correctamente.\\n\\nCarpeta creada:\\n{res}\\n\\nSigue las instrucciones en INSTALACION_ANDROID.md")
+                  else:
+                      messagebox.showerror("Error de Conversión", f"No se pudo convertir el mod:\\n{res}")
+
+          if __name__ == "__main__":
+              root = tk.Tk()
+              app = AppGUI(root)
+              root.mainloop()
+          """
+
+          with open("app_main.py", "w", encoding="utf-8") as f:
+              f.write(code)
+          print("app_main.py creado correctamente")
+
+      - name: 🔨 Build executable
+        run: |
+          python -m PyInstaller --name=SlimeRancherModConverter --onefile --windowed --clean --noconfirm app_main.py
+
+      - name: 📤 Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SlimeRancherModConverter-Windows
+          path: dist/SlimeRancherModConverter.exe
+          retention-days: 30
