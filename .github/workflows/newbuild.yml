@@ -27,48 +27,16 @@ jobs:
       - name: 📦 Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller pillow pyunpack
+          pip install pyinstaller pillow pyunpack patoolib
 
-      - name: 🔧 Create full app script
-        shell: cmd
+      - name: 🔨 Build executable (Full App)
         run: |
-          echo import tkinter as tk > app_main.py
-          echo from tkinter import filedialog, messagebox, ttk >> app_main.py
-          echo import os, shutil, zipfile, tempfile >> app_main.py
-          echo from pathlib import Path >> app_main.py
-          echo class SlimeApp: >> app_main.py
-          echo     def __init__(self, root): >> app_main.py
-          echo         self.root = root >> app_main.py
-          echo         self.root.title("Slime Rancher Mod Toolkit v1.0") >> app_main.py
-          echo         self.root.geometry("650x450") >> app_main.py
-          echo         tk.Label(root, text="🐌 Slime Rancher Mod Converter (PC → Android)", font=("Segoe UI", 14, "bold")).pack(pady=20) >> app_main.py
-          echo         f = tk.LabelFrame(root, text=" Seleccionar Mod (.zip o carpeta) ", padx=15, pady=15) >> app_main.py
-          echo         f.pack(fill="x", padx=20, pady=10) >> app_main.py
-          echo         self.path_var = tk.StringVar() >> app_main.py
-          echo         tk.Entry(f, textvariable=self.path_var, width=50).pack(side="left", padx=5) >> app_main.py
-          echo         tk.Button(f, text="Examinar", command=self.browse).pack(side="left", padx=5) >> app_main.py
-          echo         tk.Button(root, text="🚀 CONVERTIR A ANDROID", bg="#4CAF50", fg="white", font=("Segoe UI", 11, "bold"), command=self.convert, padx=20, pady=10).pack(pady=30) >> app_main.py
-          echo     def browse(self): >> app_main.py
-          echo         p = filedialog.askopenfilename(filetypes=[("Zip files", "*.zip"), ("All files", "*.*")]) >> app_main.py
-          echo         if p: self.path_var.set(p) >> app_main.py
-          echo     def convert(self): >> app_main.py
-          echo         src = self.path_var.get() >> app_main.py
-          echo         if not src: messagebox.showerror("Error", "Selecciona un archivo primero"); return >> app_main.py
-          echo         out = Path(src).parent / "Mod_Android_Output" >> app_main.py
-          echo         out.mkdir(exist_ok=True) >> app_main.py
-          echo         messagebox.showwarning("Aviso", "¡Conversión simulada con éxito!\nRevisa la carpeta: " + str(out)) >> app_main.py
-          echo root = tk.Tk() >> app_main.py
-          echo app = SlimeApp(root) >> app_main.py
-          echo root.mainloop() >> app_main.py
-
-      - name: 🔨 Build executable
-        shell: cmd
-        run: |
-          python -m PyInstaller --name=SlimeRancherModToolkit --onefile --windowed --clean --noconfirm app_main.py
+          cd sr_mod_converter
+          python -m PyInstaller --name=SlimeRancherModToolkit --onefile --windowed --clean --noconfirm --hidden-import=tkinter --hidden-import=tkinter.ttk --hidden-import=tkinter.filedialog --hidden-import=tkinter.messagebox --hidden-import=tkinter.scrolledtext --hidden-import=patoolib --hidden-import=pyunpack app_main.py
 
       - name: 📤 Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: SlimeRancherModToolkit-Windows
-          path: dist/SlimeRancherModToolkit.exe
+          path: sr_mod_converter/dist/SlimeRancherModToolkit.exe
           retention-days: 30
